@@ -22,7 +22,7 @@ using std::vector;
 
 char* path = "/data.txt";
 char command = -1;
-const int warming_time = 300; //300; // время прогрева(в секундах)
+const int warming_time = 30; //300; // время прогрева(в секундах)
 const bool led_between_warm = false;; // true - светодиод включается после проверки устройства на весь период прогрева. false - включается сразу после прогрева
 uint32_t led_time = 1800;// 450 // время работы светодиода в секундах
 bool print_percents = false; 
@@ -237,13 +237,15 @@ struct Parametr{
 class Charge{ // класс для считывания данных с делителя (с постобработкой данных с делителя) и конвертации усредненного значения в проценты.
   private:
     const int charge_pin_12 = 35; //33; // пин делителя 12В 
-    const int charge_pin_led = 33; // пин делителя светодиода 
+    const int charge_pin_led_1 = 33; // пин делителя светодиода 
+    const int charge_pin_led_2 = 34; // второй пин делителя светодиода 
+    const int charge_pin_led_3 = 36; // третий пин делителя светодиода 
     int low_border = 1557; //2067; //нижняя граница (6.4 В) /*(8.5 В)*/
     int high_border = 2050; //3075;  //верхняя граница (ее надо увеличить после подключения светодиода)
     const int num_iter_led = 10; // число итераций для усреднения при чтении с делителя светодиода
     bool print_percents = false;
     int delta_percents = 2;
-    int delta_mkm = 5; //6
+    int delta_mkm = 3; //5
     // ниже 30% падение замедляется, я бы напряжение, соответствующее 30%, приравнял к 40%. то есть не линейная зависимость, а с изломом
     //float volt_1 = (high_border - low_border)/100; // 3.9
     /*static const int tableSize = 6; // static const позволяет использовать значение на этапе компиляции
@@ -266,7 +268,9 @@ class Charge{ // класс для считывания данных с дели
   public:
   Charge(){
     pinMode(charge_pin_12, INPUT);
-    pinMode(charge_pin_led, INPUT);
+    pinMode(charge_pin_led_1, INPUT);
+    pinMode(charge_pin_led_2, INPUT);
+    pinMode(charge_pin_led_3, INPUT);
   }
 
   int get_delta(){
@@ -292,11 +296,18 @@ class Charge{ // класс для считывания данных с дели
   }
 
   int get_delitel_led(){ // вывод данных с делителя 12В, сюда добавить пересчет данных с делителя 12В в зависимости от данных с делителя светодиода
-    int charge_sum = 0;
+    int charge_sum_1 = 0;
+    int charge_sum_2 = 0;
+     int charge_sum_3 = 0;
     for(int i=0; i<num_iter_led; i++){
-      charge_sum+=analogRead(charge_pin_led); 
+      charge_sum_1+=analogRead(charge_pin_led_1);
+      charge_sum_2+=analogRead(charge_pin_led_2);
+      charge_sum_3+=analogRead(charge_pin_led_3);
     }
-    int result = (int)(charge_sum/num_iter_led);
+    int result_1 = (int)(charge_sum_1/num_iter_led);
+    int result_2 = (int)(charge_sum_2/num_iter_led);
+    int result_3 = (int)(charge_sum_3/num_iter_led);
+    int result = (int)((result_1 + result_2+ result_3)/3);
     return(result);
   }
 
@@ -312,7 +323,7 @@ class Charge{ // класс для считывания данных с дели
     return(percents);
   }
 
-  int convert_led_to_result(float medium){ // добавить сюда нормальную конвертацию!!! сначала просто в % по заряду, потом добавить поправку по яркости
+  /*int convert_led_to_result(float medium){ // добавить сюда нормальную конвертацию!!! сначала просто в % по заряду, потом добавить поправку по яркости
     medium = medium-2000;
     const float x[] = {350, 361, 369, 375, 379.5, 388, 395, 402, 410, 416, 424, 430, 433, 443, 451, 
                       459, 464, 470, 480, 485, 490, 495, 507, 513, 521, 530, 535, 539, 
@@ -349,9 +360,97 @@ class Charge{ // класс для считывания данных с дели
       res = res/(y[n-1]/100);
     }
     return((int)res);
+  }*/
+
+  int convert_led_to_result(float medium) {
+    medium = medium - 2000;
+    // Исходные массивы для первой интерполяции
+    const float x[] = {350, 361, 369, 375, 379.5, 388, 395, 402, 410, 416, 424, 430, 433, 443, 451, 
+                      459, 464, 470, 480, 485, 490, 495, 507, 513, 521, 530, 535, 539, 
+                      545, 550, 556, 562, 569, 577, 581, 594, 600, 608, 615, 622, 630, 
+                      637, 645, 650, 655, 662, 666, 672, 674, 680};
+    
+    const float y[] = {33.8688, 50.803, 59.27, 65.317, 70.156, 84.671, 94.952, 105.839, 115.515, 127.007, 
+                       140.312, 148.779, 156.037, 166.923, 187.486, 206.839, 211.678, 223.773, 242.522, 
+                       256.432, 264.294, 272.762, 301.187, 313.283, 328.403, 345.942, 353.199, 362.271, 
+                       377.996, 388.882, 404.002, 434.846, 437.871, 448.757, 451.78, 467.505, 472.949, 
+                       497.745, 514.075, 529.800, 546.129, 562.458, 581.207, 589.673, 601.769, 615.680, 
+                       621.728, 635.638, 638.057, 650.0};
+    
+    // Массивы для второй интерполяции
+    const float res_old[] = {33, 38, 43, 50, 56, 61, 68, 74, 81, 86, 94, 101, 105, 113, 121, 128, 134, 
+                             141, 147, 153, 160, 166, 172, 177, 182, 189, 194, 199, 207, 215, 221, 229, 
+                             238, 245, 256, 262, 269, 277, 284, 289, 298, 307, 313, 318, 326, 332, 338, 
+                             348, 353, 360, 367, 375, 380, 386, 398, 404, 409, 414, 419, 434, 437, 443, 
+                             461, 468, 476, 479, 497, 502, 511, 516, 525, 535, 544, 553, 560, 567, 576, 
+                             582, 586, 594, 602, 609, 615, 622, 626, 633, 638, 642, 650};
+    
+    const float res_new[] = {39.31, 53.22, 56.85, 62.9, 67.13, 74.39, 82.86, 90.72, 97.98, 103.42, 111.28, 
+                             120.96, 125.19, 133.66, 141.52, 151.8, 157.25, 164.5, 172.97, 175.99, 185.67, 
+                             196.56, 200.79, 204.42, 210.47, 217.73, 223.17, 226.19, 233.19, 241.92, 250.99, 
+                             257.64, 267.92, 277.6, 283.65, 290.3, 301.19, 310.86, 316.31, 318.73, 327.8, 
+                             335.66, 347.15, 351.99, 360.46, 367.11, 373.76, 385.86, 391.30, 397.35, 402.79, 
+                             411.26, 416.10, 425.17, 434.85, 438.48, 444.52, 454.20, 468.72, 475.97, 482.63, 
+                             487.46, 499.56, 511.66, 521.33, 527.38, 538.87, 545.52, 553.99, 557.01, 566.69, 
+                             578.79, 589.67, 596.93, 604.79, 612.05, 622.94, 627.78, 635.03, 641.08, 648.94, 
+                             654.39, 661.04, 671.93, 675.55, 684.02, 690.07, 695.51, 700.96};
+    
+    const int n_x = sizeof(x) / sizeof(x[0]);
+    const int n_correction = sizeof(res_old) / sizeof(res_old[0]);
+    float raw_res; // Сырое значение после первой интерполяции
+    bool is_res = false;
+    // Первая интерполяция: получение raw_res из medium
+    if (medium <= x[0]) {
+        raw_res = y[0];
+        is_res = true;
+    }
+    if (medium >= x[n_x - 1]) {
+        raw_res = y[n_x - 1];
+        is_res = true;
+    }
+    if (!is_res) {
+        for (int i = 0; i < n_x - 1; i++) {
+            if (medium >= x[i] && medium <= x[i + 1]) {
+                raw_res = y[i] + (medium - x[i]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+                is_res = true;
+                break;
+            }
+        }
+    }
+    if (!is_res) {
+        raw_res = y[0];
+    }
+    
+    // Вторая интерполяция: корректировка raw_res на основе res_old -> res_new
+    float corrected_res; 
+    bool is_corrected = false;
+    if (raw_res <= res_old[0]) {
+        corrected_res = res_new[0];
+        is_corrected = true;
+    }
+    if (raw_res >= res_old[n_correction - 1]) {
+        corrected_res = res_new[n_correction - 1];
+        is_corrected = true;
+    }
+    if (!is_corrected) {
+        for (int i = 0; i < n_correction - 1; i++) {
+            if (raw_res >= res_old[i] && raw_res <= res_old[i + 1]) {
+                corrected_res = res_new[i] + (raw_res - res_old[i]) * (res_new[i + 1] - res_new[i]) / (res_old[i + 1] - res_old[i]);
+                is_corrected = true;
+                break;
+            }
+        }
+    }
+    if (!is_corrected) {
+        corrected_res = res_new[0];
+    }
+    int res = (int)corrected_res;
+    if (print_percents) { // Применяем преобразование в проценты, если требуется
+        res = res / (y[n_x - 1] / 100);
+    }
+    return res;
   }
 };
-
 
 class Display{
   private:
