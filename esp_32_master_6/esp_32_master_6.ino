@@ -22,7 +22,7 @@ using std::vector;
 
 char* path = "/data.txt";
 char command = -1;
-const int warming_time = 30; //300; // время прогрева(в секундах)
+const int warming_time = 300; //300; // время прогрева(в секундах)
 const bool led_between_warm = false;; // true - светодиод включается после проверки устройства на весь период прогрева. false - включается сразу после прогрева
 uint32_t led_time = 1800;// 450 // время работы светодиода в секундах
 bool print_percents = false; 
@@ -45,6 +45,7 @@ bool send_last_message = false; // становится true при прерыв
 const int delay_between_loop_iter = 10; // задержка между итерациями цикла loop
 const int delay_after_on_off_click = 10; // время задержки после нажатия кнопки старт стоп
 const int iter_to_one_second_in_warm = 93;
+int brightness = 3300;
 
 // Переменные для CO2
 float ppm_1_medium = 0;
@@ -233,19 +234,73 @@ struct Parametr{
   int k = 0;
 };
 
+
+/*class Termistor{ // термистор в радиаторе
+  const int n=100;
+  public:
+  Termistor(){
+    pinMode(39, INPUT); //фоторезистор
+    pinMode(36, INPUT); // термистор
+  }
+
+  int get_data_termo(){  
+    int sum = 0;
+    for(int i=0; i<n; i++){
+      sum+=analogRead(36);
+    }
+    //int res = (int)(sum/n) - 2000;
+    return((int)(sum/n) );
+  } 
+
+  int get_data_foto(){  
+    int sum = 0;
+    for(int i=0; i<n; i++){
+      sum+=analogRead(39);
+    }
+    //int res = (int)(sum/n) - 2000;
+    return((int)(sum/n) );
+  } 
+};*/
+
+class Delitel_led{
+  int pin_head_1 = 33;
+  int pin_head_2 = 34;
+  int num_iter_led = 10;
+  public:
+  Delitel_led(){
+    pinMode(pin_head_1, INPUT);
+    pinMode(pin_head_2, INPUT);
+  }
+
+  int get_delitel_head(){ // вывод данных с делителя 12В, сюда добавить пересчет данных с делителя 12В в зависимости от данных с делителя светодиода
+    int charge_sum_1 = 0;
+    int charge_sum_2 = 0;
+    for(int i=0; i<num_iter_led; i++){
+      charge_sum_1+=analogRead(pin_head_1);
+      charge_sum_2+=analogRead(pin_head_2);
+    }
+    int result_1 = (int)(charge_sum_1/num_iter_led);
+    int result_2 = (int)(charge_sum_2/num_iter_led);
+    int result = (int)((result_1 + result_2)/2);
+    return(result);
+  }
+};
+
+
 // этот класс нужен для вынесения логики, связанной с с расчетом процентов и постобработкой данных с делителя 12В, за пределы класса Display
 class Charge{ // класс для считывания данных с делителя (с постобработкой данных с делителя) и конвертации усредненного значения в проценты.
   private:
     const int charge_pin_12 = 35; //33; // пин делителя 12В 
-    const int charge_pin_led_1 = 33; // пин делителя светодиода 
-    const int charge_pin_led_2 = 34; // второй пин делителя светодиода 
-    const int charge_pin_led_3 = 36; // третий пин делителя светодиода 
+    Delitel_led del_led;
+    //const int charge_pin_led_1 = 33; // пин делителя светодиода 
+    //const int charge_pin_led_2 = 34; // второй пин делителя светодиода 
+
     int low_border = 1557; //2067; //нижняя граница (6.4 В) /*(8.5 В)*/
     int high_border = 2050; //3075;  //верхняя граница (ее надо увеличить после подключения светодиода)
-    const int num_iter_led = 10; // число итераций для усреднения при чтении с делителя светодиода
+    //const int num_iter_led = 10; // число итераций для усреднения при чтении с делителя светодиода
     bool print_percents = false;
     int delta_percents = 2;
-    int delta_mkm = 3; //5
+    int delta_mkm = 2; //5
     // ниже 30% падение замедляется, я бы напряжение, соответствующее 30%, приравнял к 40%. то есть не линейная зависимость, а с изломом
     //float volt_1 = (high_border - low_border)/100; // 3.9
     /*static const int tableSize = 6; // static const позволяет использовать значение на этапе компиляции
@@ -266,11 +321,11 @@ class Charge{ // класс для считывания данных с дели
   //  };
 
   public:
-  Charge(){
+  Charge(Delitel_led del_led_1){
     pinMode(charge_pin_12, INPUT);
-    pinMode(charge_pin_led_1, INPUT);
-    pinMode(charge_pin_led_2, INPUT);
-    pinMode(charge_pin_led_3, INPUT);
+    del_led = del_led_1;
+    //pinMode(charge_pin_led_1, INPUT);
+    //pinMode(charge_pin_led_2, INPUT);
   }
 
   int get_delta(){
@@ -295,21 +350,21 @@ class Charge{ // класс для считывания данных с дели
     return(result);
   }
 
-  int get_delitel_led(){ // вывод данных с делителя 12В, сюда добавить пересчет данных с делителя 12В в зависимости от данных с делителя светодиода
+  /*int get_delitel_led(){ // вывод данных с делителя 12В, сюда добавить пересчет данных с делителя 12В в зависимости от данных с делителя светодиода
     int charge_sum_1 = 0;
     int charge_sum_2 = 0;
-     int charge_sum_3 = 0;
+    //int charge_sum_3 = 0;
     for(int i=0; i<num_iter_led; i++){
       charge_sum_1+=analogRead(charge_pin_led_1);
       charge_sum_2+=analogRead(charge_pin_led_2);
-      charge_sum_3+=analogRead(charge_pin_led_3);
+      //charge_sum_3+=analogRead(charge_pin_led_3);
     }
     int result_1 = (int)(charge_sum_1/num_iter_led);
     int result_2 = (int)(charge_sum_2/num_iter_led);
-    int result_3 = (int)(charge_sum_3/num_iter_led);
-    int result = (int)((result_1 + result_2+ result_3)/3);
+    //int result_3 = (int)(charge_sum_3/num_iter_led);
+    int result = (int)((result_1 + result_2)/2);
     return(result);
-  }
+  }*/
 
   int convert_charge_to_percent(float medium){ // конвертация данных с делителя в проценты
     float percent_1 = (high_border - low_border)/100;
@@ -378,7 +433,7 @@ class Charge{ // класс для считывания данных с дели
                        621.728, 635.638, 638.057, 650.0};
     
     // Массивы для второй интерполяции
-    const float res_old[] = {33, 38, 43, 50, 56, 61, 68, 74, 81, 86, 94, 101, 105, 113, 121, 128, 134, 
+    /*const float res_old[] = {33, 38, 43, 50, 56, 61, 68, 74, 81, 86, 94, 101, 105, 113, 121, 128, 134, 
                              141, 147, 153, 160, 166, 172, 177, 182, 189, 194, 199, 207, 215, 221, 229, 
                              238, 245, 256, 262, 269, 277, 284, 289, 298, 307, 313, 318, 326, 332, 338, 
                              348, 353, 360, 367, 375, 380, 386, 398, 404, 409, 414, 419, 434, 437, 443, 
@@ -450,7 +505,38 @@ class Charge{ // класс для считывания данных с дели
     }
     return res;
   }
-};
+};*/
+    return(medium); // потом убрать
+    const int n = sizeof(x) / sizeof(x[0]);
+    bool is_res = false;
+    int res;
+    if (medium <= x[0]) { // Проверка граничных значений
+      res = y[0]; // Нижняя граница
+      is_res = true;
+    }
+    if (medium >= x[n-1]) {
+      res = (int)y[n-1];  //верхняя граница, если (int)y[n-1] - то не работает
+      is_res = true;
+    }
+    if(!is_res){ // Поиск интервала, в котором находится medium
+      is_res = true;
+      for (int i = 0; i < n - 1; i++) {
+        if (medium >= x[i] && medium <= x[i+1]) {
+          float y_output = y[i] + (medium - x[i]) * (y[i+1] - y[i]) / (x[i+1] - x[i]); // Линейная интерполяция
+          res = y_output;  // Преобразование в int
+          break;
+        }
+      }
+    }
+    if(!is_res){ // Если не нашли интервал (не должно случиться)
+      res = y[0];
+    }
+    if(print_percents){
+      res = res/(y[n-1]/100);
+    }
+    return((int)res);
+  }
+}; 
 
 class Display{
   private:
@@ -476,7 +562,10 @@ class Display{
   int medium_led_old = 0; 
   int counter_print_led_after_change_brightness = 0; // для печати 2-х блоков после окончания изменения светодиода
   int led_now_print=0; // значение, которое в данный момент выведено на экран
-  Charge charge;
+
+  Delitel_led del_led;
+  //Termistor termistor;
+  Charge charge = Charge(del_led);
 
   LCD_1602_RUS lcd;//(0x27, 20, 4); // Адрес I2C 0x27, 20x4
   //::byte customBat[8]
@@ -580,7 +669,7 @@ class Display{
     int k=75;
     for(int i=0; i<k; i++){
       sum_first_12+=charge.get_delitel_12();
-      sum_first_led+=charge.get_delitel_led();
+      sum_first_led+=del_led.get_delitel_head();//charge.get_delitel_led();
       delay(10);
     }
     float medium_12 = sum_first_12/k;
@@ -720,6 +809,10 @@ class Display{
         lcd.setCursor(11, 1);
         lcd.print(arr[0], DEC);
       }
+      lcd.setCursor(0, 3);
+      lcd.print("                   ");
+      lcd.setCursor(0, 3);
+      //lcd.print(termistor.get_data_termo(), DEC);
       first_com2_print = false;
     break;
     case 3: // вставьте sd-карту 
@@ -933,8 +1026,8 @@ class Display{
 
   void update_charge(){ // этот метод должен вызываться в loop (или любом другом цикле), он считывает данные с делителя 12В и делает усреднение по заранее заданному числу измерений. Если процент меньше текущего, то он автоматически обновляется на экране
     sum_charge_12+=charge.get_delitel_12(); // здесь get_delitel
-    sum_led_block+=charge.get_delitel_led();
-    sum_led+=charge.get_delitel_led();
+    sum_led_block+=del_led.get_delitel_head();
+    sum_led+=del_led.get_delitel_head();
     counter_12++;
     counter_led++;
     int delta = charge.get_delta();
@@ -1004,7 +1097,7 @@ class Kuler{ // класс для работы с вентилятором ох�
   int iter_counter = 0; // счетчик итераций основного цикла
   public:
   void begin(){
-    pinMode(termistor_pin, INPUT);
+    //pinMode(termistor_pin, INPUT);
   }
 
   int get_temperature(){ 
@@ -1267,6 +1360,192 @@ class Buttons{ // класс для работы с кнопками
   }
 };
 
+class Transistor{
+  private:
+  static const int arr_size = 13;  // Размер массивов
+  const int del_led_arr[arr_size] = {
+      2970, 3000, 3100, 3190, 3230, 3315, 3430, 3530, 3650, 3760, 3884,
+      4026, 4060
+  };
+  const int gate_arr[arr_size] = {
+      4050, 4000, 3800, 3600, 3400, 3200,
+      3000, 2800, 2600, 2400, 2200, 2000, 1900
+  };
+  //const int pin_head_1 = 33; // пин делителя светодиода 
+  //const int pin_head_2 = 34; // второй пин делителя светодиода 
+  const int pin_board = 36; // пин на плате
+  int brightness = 0;
+  bool first_iter = true;
+  int brightness_now = -1;
+  const int led_pin = 13;
+  const int led_freq = 5000; // частота
+  const int led_resolution = 12; // число бит сигнала
+  const int num_iter_led = 10;
+  bool stabilized = false;
+  int type_step = 3;
+  int gate_step = 20;
+  int gate=0;
+  bool del_head;
+  Delitel_led del_led;
+  public:
+  Transistor(Delitel_led del_led_1){
+    del_led = del_led_1;
+  }
+
+  void begin(){
+    //pinMode(pin_head_1, INPUT);
+    //pinMode(pin_head_2, INPUT);
+    pinMode(pin_board, INPUT);
+    ledcAttach(led_pin, led_freq, led_resolution);
+    //lcd.init();
+    //lcd.backlight();
+    del_head = false;
+  }
+
+  /*void print_charge(int charge){ // часть метода print_battery, выводит только заряд в процентах
+    lcd.setCursor(0, 0);
+    lcd.print("    "); // очистка строки
+    lcd.setCursor(0, 0);
+    lcd.print(charge, DEC);
+    lcd.print("%");
+  }*/
+
+  /*void print_led(int led){ // добавить второй аргумент - проценты выводить или мкМ
+    //led_now_print = led;
+    lcd.setCursor(13, 0);
+    lcd.print("     ");
+    lcd.setCursor(13, 0);
+    lcd.print(led, DEC);
+    
+      lcd.setCursor(17, 0);
+      lcd.print("mkM");
+    
+  }*/
+
+  void set_brightness(int br){
+    brightness = br;
+  }
+
+  int calculate_gate(int del_led) { // первичный расчет
+    // Проверка граничных условий
+    if (del_led <= del_led_arr[0]) return gate_arr[0];
+    if (del_led >= del_led_arr[arr_size-1]) return gate_arr[arr_size-1];
+    for (int i = 0; i < arr_size - 1; i++) {  // Линейный поиск интервала (для малого размера массива эффективнее бинарного)
+        int x1 = del_led_arr[i];
+        int x2 = del_led_arr[i + 1];
+        if (del_led >= x1 && del_led <= x2) {
+            int y1 = gate_arr[i];
+            int y2 = gate_arr[i + 1];
+            int gate = y1 + (y2 - y1) * (del_led - x1) / (x2 - x1); // Линейная интерполяция с целочисленной арифметикой (без float)
+            return gate;
+        }
+    }
+    return -1;  // fallback
+  }
+
+  /*int get_delitel_head(){ // вывод данных с делителя 12В, сюда добавить пересчет данных с делителя 12В в зависимости от данных с делителя светодиода
+    int charge_sum_1 = 0;
+    int charge_sum_2 = 0;
+    for(int i=0; i<num_iter_led; i++){
+      charge_sum_1+=analogRead(pin_head_1);
+      charge_sum_2+=analogRead(pin_head_2);
+    }
+    int result_1 = (int)(charge_sum_1/num_iter_led);
+    int result_2 = (int)(charge_sum_2/num_iter_led);
+    int result = (int)((result_1 + result_2)/2);
+    return(result);
+  }*/
+
+  /*int get_delitel_board(){  
+    int sum = 0;
+    for(int i=0; i<num_iter_led; i++){
+      sum+=analogRead(pin_board);
+    }
+    return((int)(sum/num_iter_led));
+  } */
+
+  void led_on(){
+    del_head = true;
+  }
+
+  void led_off(){
+    del_head = false;
+  }
+
+  int get_led_medium(){
+    int sum_led = 0;
+    int k=150;
+    int percent_led = 0;
+    for(int i=0; i<k; i++){
+      if(del_head){
+        sum_led+=del_led.get_delitel_head();
+      } /*else{
+        sum_led+=get_delitel_board();
+      }*/
+    } 
+    percent_led = (int)(sum_led/k);
+    return(percent_led);
+  }
+
+  void brightness_support(){
+    if(first_iter){
+      gate = calculate_gate(brightness);
+      Serial.println(gate);
+      first_iter = false;
+    } else{
+      if(stabilized==false){
+        int delta = abs(brightness_now - brightness);
+        switch(type_step){
+          /*case 4:
+            gate_step = 40;
+            break;*/
+          case 3:
+            gate_step = 20;
+            break;
+          case 2:
+            gate_step = 8;
+            break;
+          case 1:
+            gate_step = 1;
+            stabilized = true;
+            break;
+        }
+
+        if(delta > 80){
+          type_step = 80;
+        }
+        if((delta>40)&&(delta<=80)){
+          type_step = 3;
+        } 
+        if((delta>8)&&(delta<=40)){
+          type_step = 2;
+        }
+        if(delta<=8){
+          type_step = 1;
+        }
+      }
+      if(del_head){
+        if(brightness_now<brightness){
+          gate-=gate_step;
+        }
+        if(brightness_now>brightness){
+          if(gate<4090){
+            gate+=gate_step;
+          }
+        } 
+      }  
+    }
+    Serial.print("gate = ");
+    Serial.println(gate);
+    Serial.print("brightness_now = ");
+    Serial.println(brightness_now);
+    Serial.print("brightness = ");
+    Serial.println(brightness);
+    ledcWrite(led_pin, gate);
+    brightness_now = get_led_medium(); 
+    //print_led(brightness_now);   
+  }
+};
 
 class Settings{ // класс для работы с настройками
   private: 
@@ -1573,13 +1852,14 @@ char* converter_to_array(char* result, char command, int warming_time_s, char se
 }
 
 
-
 int sensor_1[7];
 int sensor_2[7];
 int common[7];
 Display display; // конструктор не принимает параметров, значит скобки не нужны
 Buttons buttons;
 Kuler kuler;
+Delitel_led del_led;
+Transistor transistor = Transistor(del_led);
 Settings settings(delay_between_loop_iter, delay_after_on_off_click, display, buttons);
 void setup() {
   display.begin(); 
@@ -1603,10 +1883,12 @@ void setup() {
     led_time_counter = warming_time;
   }
   for(int i=0; i<7; i++){
-  sensor_1[i]=1;
-  sensor_2[i]=1;
-  common[i]=1;
-}
+    sensor_1[i]=1;
+    sensor_2[i]=1;
+    common[i]=1;
+  }
+  transistor.begin();
+  transistor.set_brightness(brightness);
 }
 
 int data_1[5];
@@ -1619,6 +1901,7 @@ bool warm_completed = false; // нужен, чтобы если кнопка з�
 double k = 0; // коэффициэнт коррекции при отключении датчика из-за ошибки 15
 bool first_loop = true; // флаг первой итерации
 bool low_percent_message = false; // true, если выведено сообщение о малом заряде аккумулятора
+//Termistor termistor;
 
 
 void loop() { // данные не пишутся на флешку перед прогревом. попробовать писать данные на флешку
@@ -1726,9 +2009,11 @@ void loop() { // данные не пишутся на флешку перед �
     if(led_time_counter == led_time){ // нужное время прошло и реле надо отключить
       led_rele = 1; // 1 - выключено
       kuler_rele = 1;
+      transistor.led_off();
     }
     if(((loop_counter==(read_between_warm + 3))&&(led_between_warm==false))||((do_measure==true)&&(local_loop_counter==0))){ // включение реле после прогрева. если read_between_warm + 2, то включается за 3 секунды до конца прогрева  // loop_counter
       led_rele = 2;
+      transistor.led_on();
     }
     if(loop_counter == 0){// этот блок вызывается только на первой итерации цикла loop  // loop_counter
       led_time = settings.read_led_time(); // ????
@@ -1778,6 +2063,7 @@ void loop() { // данные не пишутся на флешку перед �
         command = 5; // прогрев
         if(led_between_warm){ // включение реле перед прогревом, если надо включить перед прогревом 
           led_rele = 2; // 2 - включено, 1 - выключено
+          transistor.led_on();
         }
         break;
       case (read_between_warm + 1): // 1 
@@ -2019,13 +2305,14 @@ void loop() { // данные не пишутся на флешку перед �
           if(off[0]==1){
             button = true;
           }
-        }
+        }        
       }
       if((local_loop_counter>=measure_count*1)&&(button==true/*(off[0]==1)||(off[1]==1)||(off[2]==1)||(off[3]==1)||(off[4]==1)||(off[5]==1)||(off[6]==1)*/)){ // local_loop_counter>=9 сделано для того, чтобы первые 3 секунды кнопка не считывалась, это надо, чтобы не было такого, что нажал кнопку старт и тут же все остановилдось 
         send_last_message = true;
         //buttons.set_status(WAITING);
         led_rele = 1; // 0 - не инициализировано, 1 - выключено, 2 - включено
         kuler_rele = 1; // 0 - не инициализировано, 1 - выключено, 2 - включено
+        transistor.led_off();
       }
     } else{
       // здесь же вызов check_pribor
@@ -2051,7 +2338,7 @@ void loop() { // данные не пишутся на флешку перед �
         do_measure = false;
         buttons.set_status(WAITING);
         do_work = false;
-        warm_completed = true; 
+        warm_completed = true; // прогрев завершен
         display.print_message(10, myArray);
         SD.end();
       } else{
@@ -2084,18 +2371,20 @@ void loop() { // данные не пишутся на флешку перед �
       display.print_message(10, myArray);
       SD.end();
     }
-    }
-    local_loop_counter=0;
-    led_time_counter = 0;
-    time_s = 0;
-    sensor_rele = 0;
-    led_rele = 0; // 0 - не инициализировано, 1 - выключено, 2 - включено
-    kuler_rele = 0; // 0 - не инициализировано, 1 - выключено, 2 - включено
-    if(stop_flag==true){
-      display.print_message(10, myArray);
-      SD.end();
-      delay(delay_after_on_off_click); // задержка от повторного считывания кнопки старт/стоп
-    } else{
-      delay(delay_between_loop_iter);
-    }
+    transistor.brightness_support();
   }
+  local_loop_counter=0;
+  led_time_counter = 0;
+  time_s = 0;
+  sensor_rele = 0;
+  led_rele = 0; // 0 - не инициализировано, 1 - выключено, 2 - включено
+  kuler_rele = 0; // 0 - не инициализировано, 1 - выключено, 2 - включено
+  transistor.led_off();
+  if(stop_flag==true){
+    display.print_message(10, myArray);
+    SD.end();
+    delay(delay_after_on_off_click); // задержка от повторного считывания кнопки старт/стоп
+  } else{
+    delay(delay_between_loop_iter);
+  }
+}
